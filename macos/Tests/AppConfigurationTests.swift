@@ -81,7 +81,10 @@ final class AppConfigurationTests: XCTestCase {
     XCTAssertFalse(sidebar.usesToolbar)
     XCTAssertTrue(sidebar.extendsIntoTitlebar)
     XCTAssertEqual(sidebar.sidebarInset(sidebarCompact: false), HeaderLayout.stripHeight)
-    XCTAssertEqual(sidebar.contentInset(sidebarCompact: false), 0)
+    XCTAssertEqual(sidebar.contentInset(sidebarCompact: false), HeaderLayout.stripHeight)
+    XCTAssertFalse(sidebar.rowSpansWindow(sidebarCompact: false))
+    XCTAssertTrue(sidebar.rowSpansWindow(sidebarCompact: true))
+    XCTAssertFalse(top.rowSpansWindow(sidebarCompact: true))
     XCTAssertEqual(sidebar.contentInset(sidebarCompact: true), HeaderLayout.stripHeight)
     XCTAssertEqual(sidebar.sidebarInset(sidebarCompact: true), HeaderLayout.stripHeight)
 
@@ -90,6 +93,7 @@ final class AppConfigurationTests: XCTestCase {
     XCTAssertEqual(hiddenSidebar.sidebarInset(sidebarCompact: false), HeaderLayout.stripHeight)
     XCTAssertTrue(hiddenSidebar.hidesAtRest(sidebarCompact: true))
     XCTAssertEqual(hiddenSidebar.contentInset(sidebarCompact: true), 0)
+    XCTAssertEqual(hiddenSidebar.contentInset(sidebarCompact: false), HeaderLayout.stripHeight)
     XCTAssertEqual(hiddenSidebar.sidebarInset(sidebarCompact: true), 0)
   }
 

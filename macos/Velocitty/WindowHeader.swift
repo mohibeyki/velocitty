@@ -147,6 +147,65 @@ final class HeaderControls: NSView {
   }
 }
 
+/// The title row at the window's top edge: the active tab's icon and title on the terminal's background.
+/// It spans the terminal column with the sidebar open and the whole window with it compact. Dragging it moves
+/// the window and a double-click follows the system title-bar setting.
+final class HeaderRow: NSView {
+  private let icon = NSImageView()
+  private let label = NSTextField(labelWithString: "")
+  /// Where the icon starts, in this view's coordinates.
+  var titleLeading: CGFloat = 12 { didSet { needsLayout = true } }
+  /// The vertical centre of the icon and title, matching the window buttons.
+  var titleCenterY: CGFloat = 14 { didSet { needsLayout = true } }
+  var fill: NSColor = .clear { didSet { layer?.backgroundColor = fill.cgColor } }
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    wantsLayer = true
+    icon.imageScaling = .scaleProportionallyUpOrDown
+    icon.contentTintColor = .labelColor
+    label.font = .systemFont(ofSize: 12, weight: .medium)
+    label.textColor = .labelColor
+    label.lineBreakMode = .byTruncatingTail
+    addSubview(icon)
+    addSubview(label)
+  }
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  var titleFrame: NSRect { label.frame }
+  var titleText: String { label.stringValue }
+
+  func show(title: String, icon image: NSImage?) {
+    label.stringValue = title
+    label.setAccessibilityLabel(title)
+    icon.image = image
+    icon.isHidden = image == nil
+    needsLayout = true
+  }
+
+  override func layout() {
+    super.layout()
+    let iconSize: CGFloat = 14
+    var x = titleLeading
+    if !icon.isHidden {
+      icon.frame = NSRect(x: x, y: (titleCenterY - iconSize / 2).rounded(), width: iconSize, height: iconSize)
+      x += iconSize + 6
+    }
+    let height = label.intrinsicContentSize.height
+    label.frame = NSRect(x: x, y: (titleCenterY - height / 2).rounded(), width: max(0, bounds.width - x - 12), height: height)
+  }
+
+  override var mouseDownCanMoveWindow: Bool { false }
+  override func mouseDown(with event: NSEvent) {
+    guard event.clickCount == 2 else { window?.performDrag(with: event); return }
+    switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") ?? "Maximize" {
+    case "Minimize": window?.performMiniaturize(nil)
+    case "None": break
+    default: window?.performZoom(nil)
+    }
+  }
+}
+
 /// A strip along the top edge that reports the pointer arriving, without taking clicks.
 final class HeaderHotZone: NSView {
   var onEnter: (() -> Void)?

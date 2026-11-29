@@ -34,8 +34,8 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
   private let undoBanner = CloseUndoBanner()
   private let toggleSidebar = NSButton()
   private var sidebarCompact = false
-  private let headerStrip = NSView()
-  private lazy var headerControls = HeaderControls(toggle: self, toggleAction: #selector(toggleNamespaceSidebar), searchAction: #selector(searchFromHeader))
+  let headerRow = HeaderRow()
+  lazy var headerControls = HeaderControls(toggle: self, toggleAction: #selector(toggleNamespaceSidebar), searchAction: #selector(searchFromHeader))
   private let headerHotZone = HeaderHotZone()
   var isSidebarCompact: Bool { sidebarCompact }
   /// Header settings for this window, or nil when it has no header.
@@ -158,9 +158,8 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
       button.font = .systemFont(ofSize: 14)
     }
     content.addSubview(undoBanner)
-    headerStrip.wantsLayer = true
-    content.addSubview(headerStrip)
     namespaceScroll.automaticallyAdjustsContentInsets = false
+    addSubview(headerRow)
     addSubview(headerControls)
     addSubview(headerHotZone)
     headerHotZone.onEnter = { [weak self] in self?.controller?.headerPointerReachedTop() }
@@ -369,15 +368,30 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
     headerControls.isHidden = !showsControls
     headerHotZone.isHidden = header?.autoHide != true
     headerHotZone.frame = NSRect(x: 0, y: bounds.height - 6, width: bounds.width, height: 6)
+    headerRow.isHidden = !showsControls
     guard showsControls else { return }
     var leading: CGFloat = 10
+    var centerY = bounds.height - HeaderLayout.stripHeight / 2
     if let window, !window.styleMask.contains(.fullScreen), controller?.native.windowButtons != "hidden",
       let zoom = window.standardWindowButton(.zoomButton), let host = zoom.superview
     {
-      leading = convert(zoom.frame, from: host).maxX + 10
+      let frame = convert(zoom.frame, from: host)
+      leading = frame.maxX + 10
+      centerY = frame.midY
     }
+    let spans = header?.rowSpansWindow(sidebarCompact: sidebarCompact) == true
     let trailing = sidebarCompact ? leading + 60 : max(leading + 60, sidebar.frame.maxX - 8)
-    headerControls.frame = NSRect(x: leading, y: bounds.height - HeaderLayout.stripHeight + 2, width: trailing - leading, height: 24)
+    headerControls.frame = NSRect(x: leading, y: (centerY - 12).rounded(), width: trailing - leading, height: 24)
+    let rowX = spans ? 0 : content.frame.minX
+    headerRow.frame = NSRect(x: rowX, y: bounds.height - HeaderLayout.stripHeight, width: bounds.width - rowX, height: HeaderLayout.stripHeight)
+    headerRow.titleCenterY = centerY - headerRow.frame.minY
+    headerRow.titleLeading = spans ? trailing + 4 - rowX : 12
+    if let native = controller?.native { headerRow.fill = native.background.withAlphaComponent(native.backgroundOpacity) }
+    if let tab = controller?.activeTab {
+      let agent = agent(for: tab.selected)
+      let image = agent.flatMap { AgentIconCatalog.image(for: $0.name) } ?? NSImage(systemSymbolName: "terminal", accessibilityDescription: nil)
+      headerRow.show(title: title(for: tab), icon: image)
+    }
   }
 
   @objc private func searchFromHeader() { controller?.showWorkspaceSearch() }
@@ -387,11 +401,6 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
     let width = content.bounds.width
     let height = content.bounds.height
     let inset = headerContentInset
-    headerStrip.isHidden = inset == 0
-    headerStrip.frame = NSRect(x: 0, y: height - inset, width: width, height: inset)
-    if let native = controller?.native {
-      headerStrip.layer?.backgroundColor = native.background.withAlphaComponent(native.backgroundOpacity).cgColor
-    }
     tabMaterial.frame = NSRect(x: 0, y: height - inset - tabHeight, width: width, height: tabHeight)
     toggleSidebar.frame = NSRect(x: 4, y: height - inset - 29, width: 26, height: 24)
     tabScroll.frame = NSRect(x: 34, y: height - inset - 32, width: max(0, width - 72), height: 30)
@@ -629,6 +638,7 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
   private func refreshNamespaces(_ controller: TerminalWindowController) {
     refreshingNamespaces = true
     defer { refreshingNamespaces = false }
+    needsLayout = true
     displayedNamespaces = controller.namespaces
     namespaceList.reloadData()
     if let index = controller.namespaces.firstIndex(where: { $0 === controller.activeNamespace }) {
