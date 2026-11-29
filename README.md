@@ -104,6 +104,17 @@ Agent icons focus their exact terminals. Status comes from herdr and becomes unk
 when disconnected. Notifications are enabled by default for waiting/completion
 transitions; disable them with `agent_notifications = false` under `[interface]`.
 
+The header holds the sidebar toggle and workspace search (also ⌘P). Under
+`[interface]`, `header = "sidebar"` (the default) merges them into the sidebar: the
+window buttons sit over the sidebar, the toggle and a search button beside them,
+and the terminal reaches the top of the window. When the sidebar is compact, a thin
+strip in the terminal background color keeps the window buttons off the text.
+`header = "top"` keeps the toolbar row above the window. Set `header_auto_hide = true`
+to hide the header until the pointer reaches the top edge (with `"sidebar"` this applies
+while the sidebar is compact); it overlays the terminal rather than resizing it, and
+stays open while the search field is focused. Standalone windows and windows without a
+titlebar have no header. Both settings reload live.
+
 Use **Velocitty → Connections** to add, edit, enable/disable, and remove local
 or SSH instances, retry a connection, or create a tab on it. Changes are saved to
 TOML, including the appropriate included file. Removing a connection keeps its

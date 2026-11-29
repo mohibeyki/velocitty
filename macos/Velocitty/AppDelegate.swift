@@ -868,6 +868,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate, NSToolbarDeleg
   private var decorationsOverride: Bool?
   var titleAccessory: NSTitlebarAccessoryViewController?
   var titleLabel: NSTextField?
+  var headerRevealer: HeaderRevealer?
   var currentDirectory: String? {
     get { session?.currentDirectory }
     set { session?.currentDirectory = newValue }
@@ -993,27 +994,13 @@ final class TerminalWindowController: NSObject, NSWindowDelegate, NSToolbarDeleg
     } else {
       window.styleMask.insert(.titled)
     }
-    if window.styleMask.contains(.titled), session?.herdrTerminal != nil {
-      if window.toolbar == nil {
-        let toolbar = NSToolbar(identifier: "workspace")
-        toolbar.delegate = self
-        toolbar.displayMode = .iconOnly
-        toolbar.centeredItemIdentifier = .init("workspaceSearch")
-        window.toolbar = toolbar
-        window.toolbarStyle = .unifiedCompact
-      }
-    } else { window.toolbar = nil }
-    window.titlebarAppearsTransparent = false
+    applyHeader()
     window.hasShadow = native.windowShadow
     window.titleVisibility = titlebar == "hidden" ? .hidden : .visible
-    for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-      window.standardWindowButton(button)?.isHidden =
-        native.windowButtons == "hidden"
-    }
     window.colorSpace = native.windowColorspace == "display-p3" ? .displayP3 : .sRGB
     let family = native.titleFontFamily
     let foreground: NSColor? = workspaceView.chromeColor("chrome_foreground_color")
-    if window.styleMask.contains(.titled) && !family.isEmpty {
+    if window.styleMask.contains(.titled) && !family.isEmpty && activeHeader?.placement != .sidebar {
       let accessory = NSTitlebarAccessoryViewController()
       let label = NSTextField(labelWithString: window.title)
       label.frame = NSRect(x: 0, y: 0, width: 400, height: 24)
@@ -1186,7 +1173,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate, NSToolbarDeleg
     guard let window else { return }
     var size = session?.view?.initialSize ?? NSSize(width: 960, height: 640)
     size.width += workspaceView.sidebarInset
-    size.height += workspaceView.tabHeight
+    size.height += workspaceView.chromeHeight
     let drag = native.dragHandle
     if drag == "always" || (drag == "auto" && !window.styleMask.contains(.titled)) {
       size.height += 12
@@ -1247,8 +1234,8 @@ final class TerminalWindowController: NSObject, NSWindowDelegate, NSToolbarDeleg
       withTimeInterval: max(0.01, native.resizeOverlayDuration), repeats: false
     ) { [weak chrome] _ in chrome?.resizeLabel.isHidden = true }
   }
-  func windowDidEnterFullScreen(_ notification: Notification) { applyBackground() }
-  func windowDidExitFullScreen(_ notification: Notification) { applyBackground() }
+  func windowDidEnterFullScreen(_ notification: Notification) { applyBackground(); applyHeader() }
+  func windowDidExitFullScreen(_ notification: Notification) { applyBackground(); applyHeader() }
 
   func windowDidChangeOcclusionState(_ notification: Notification) {
     guard let window else { return }
@@ -1688,12 +1675,12 @@ extension TerminalWindowController {
     }
     let scale = window.backingScaleFactor
     window.contentMinSize = NSSize(width: CGFloat(limit.min_width) / scale + (workspaceView.sidebarInset),
-      height: CGFloat(limit.min_height) / scale + (workspaceView.tabHeight))
+      height: CGFloat(limit.min_height) / scale + (workspaceView.chromeHeight))
     window.contentMaxSize = NSSize(
       width: limit.max_width == 0 ? CGFloat.greatestFiniteMagnitude
         : max(window.contentMinSize.width, CGFloat(limit.max_width) / scale + (workspaceView.sidebarInset)),
       height: limit.max_height == 0 ? CGFloat.greatestFiniteMagnitude
-        : max(window.contentMinSize.height, CGFloat(limit.max_height) / scale + (workspaceView.tabHeight)))
+        : max(window.contentMinSize.height, CGFloat(limit.max_height) / scale + (workspaceView.chromeHeight)))
   }
 }
 
