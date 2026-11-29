@@ -22,12 +22,21 @@ extension TerminalWindowController {
     return header.hidesAtRest(sidebarCompact: workspaceView.isSidebarCompact) && headerRevealer?.isRevealed != true
   }
 
-  /// Applies the toolbar, titlebar and window-button state the header settings call for.
+  /// Applies the toolbar, titlebar and window-button state the header settings call for. Every property
+  /// is derived from the current settings, so any transition between modes ends in the state a fresh window has.
   func applyHeader() {
     guard let window else { return }
     let header = activeHeader
     let hidden = headerHidden
     if header?.hidesAtRest(sidebarCompact: workspaceView.isSidebarCompact) != true { headerRevealer?.reset() }
+    if header?.extendsIntoTitlebar == true { window.styleMask.insert(.fullSizeContentView) }
+    else { window.styleMask.remove(.fullSizeContentView) }
+    let overContent = header?.extendsIntoTitlebar == true && (header?.placement == .sidebar || hidden)
+    window.titlebarAppearsTransparent = overContent
+    window.titleVisibility = native.titlebarStyle == "hidden" || overContent ? .hidden : .visible
+    for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+      window.standardWindowButton(button)?.isHidden = native.windowButtons == "hidden" || (hidden && header?.placement == .sidebar)
+    }
     if header?.usesToolbar == true {
       if window.toolbar == nil {
         let toolbar = NSToolbar(identifier: "workspace")
@@ -39,14 +48,6 @@ extension TerminalWindowController {
       }
       window.toolbar?.isVisible = !hidden
     } else { window.toolbar = nil }
-    if header?.extendsIntoTitlebar == true { window.styleMask.insert(.fullSizeContentView) }
-    else { window.styleMask.remove(.fullSizeContentView) }
-    let overContent = header?.extendsIntoTitlebar == true && (header?.placement == .sidebar || hidden)
-    window.titlebarAppearsTransparent = overContent
-    window.titleVisibility = native.titlebarStyle == "hidden" || overContent ? .hidden : .visible
-    for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-      window.standardWindowButton(button)?.isHidden = native.windowButtons == "hidden" || (hidden && header?.placement == .sidebar)
-    }
     workspaceView.needsLayout = true
   }
 

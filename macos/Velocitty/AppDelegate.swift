@@ -996,7 +996,6 @@ final class TerminalWindowController: NSObject, NSWindowDelegate, NSToolbarDeleg
     }
     applyHeader()
     window.hasShadow = native.windowShadow
-    window.titleVisibility = titlebar == "hidden" ? .hidden : .visible
     window.colorSpace = native.windowColorspace == "display-p3" ? .displayP3 : .sRGB
     let family = native.titleFontFamily
     let foreground: NSColor? = workspaceView.chromeColor("chrome_foreground_color")

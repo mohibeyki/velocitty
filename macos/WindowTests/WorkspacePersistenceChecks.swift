@@ -58,6 +58,7 @@ private func checkWorkspacePersistence(directory: URL, client initialClient: Her
   first.newWindow(); waitForMux(first)
   let window = first.windows.last!
   try verifyShellIntegration(window, run: run)
+  try verifyHeaderModes(window, run: run)
   try verifyAttachmentRecovery(window, run: run)
   try verifyQueuedTabsKeepHerdrFocus(first, window, run: run)
   let arranged = try arrangeWorkspace(first, window, run: run)
@@ -308,4 +309,41 @@ private func verifyShellExitClosesTab(_ third: AppDelegate, extraRestored: Termi
   third.synchronizeHerdr(try run.client.snapshot(), client: run.client)
   precondition(!third.windows.flatMap(\.allPanes).contains { $0.herdrTerminal?.pane.terminal_id == detachedID }, "Locally detached tabs must not leak into another window during reconciliation")
   for controller in Array(third.windows) { controller.closing = true; controller.window?.close() }
+}
+
+/// Cycles every header placement and auto-hide combination in both directions; each apply must derive
+/// the window's toolbar and titlebar state from the settings alone, whatever mode came before.
+private func verifyHeaderModes(_ window: TerminalWindowController, run: PersistenceRun) throws {
+  let nswindow = window.window!
+  func apply(_ placement: String, autoHide: Bool) throws {
+    let settings = try AppConfiguration.parse(Data("""
+    [terminal]
+    confirm_close_surface=false
+    theme=''
+    [interface]
+    header = "\(placement)"
+    header_auto_hide = \(autoHide)
+    """.utf8))
+    try window.session!.runtime.updateConfiguration(settings)
+  }
+  let modes: [(String, Bool)] = [("sidebar", false), ("top", false), ("sidebar", false), ("top", true), ("sidebar", true),
+    ("top", false), ("top", true), ("top", false), ("sidebar", true), ("sidebar", false), ("top", true), ("sidebar", false), ("top", false)]
+  for (placement, autoHide) in modes {
+    try apply(placement, autoHide: autoHide)
+    let label = "header=\(placement) auto_hide=\(autoHide)"
+    let top = placement == "top"
+    precondition(window.headerLayout.placement == (top ? .top : .sidebar), "\(label): layout not read")
+    precondition((nswindow.toolbar != nil) == top, "\(label): toolbar presence")
+    if top { precondition(nswindow.toolbar?.isVisible == !autoHide, "\(label): toolbar visibility") }
+    precondition(nswindow.styleMask.contains(.fullSizeContentView) == (!top || autoHide), "\(label): fullSizeContentView")
+    precondition(nswindow.titlebarAppearsTransparent == (!top || autoHide), "\(label): titlebar transparency")
+    precondition((nswindow.titleVisibility == .hidden) == (!top || autoHide), "\(label): title visibility")
+    let buttonsHidden = nswindow.standardWindowButton(.closeButton)?.isHidden ?? false
+    precondition(!buttonsHidden, "\(label): window buttons hidden at rest")
+    nswindow.contentView?.layoutSubtreeIfNeeded()
+    let controls = nswindow.contentView!.subviews.flatMap { $0.subviews + [$0] }.compactMap { $0 as? HeaderControls }
+    precondition(controls.allSatisfy { $0.isHidden == top }, "\(label): header controls visibility")
+  }
+  try window.session!.runtime.updateConfiguration(run.settings)
+  drain()
 }
