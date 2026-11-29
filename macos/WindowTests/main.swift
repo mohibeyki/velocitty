@@ -1507,49 +1507,41 @@ func runManagementUICheck() throws {
   toggle.performClick(nil)
   precondition(AppConfiguration.load().connections?.last?.enabled == false)
   connections.close()
-  // A filter that leaves a different setting on the same selected row must refresh the detail pane.
-  let settingsUI = try SettingsWindow(appOwner: owner); show(settingsUI, snapshot: "settings")
-  let settingsControls = descendants(settingsUI.window!.contentView!)
-  let settingsTable = settingsControls.compactMap { $0 as? NSTableView }.first!
-  let settingsSearch = settingsControls.compactMap { $0 as? NSSearchField }.first!
-  func settingsDetail() -> String { settingsControls.compactMap { ($0 as? NSTextField)?.stringValue }.first { $0.contains("\nEffective:") } ?? "" }
-  func rowName(_ row: Int) -> String { (settingsTable.view(atColumn: 0, row: row, makeIfNecessary: true) as! NSTextField).stringValue }
-  precondition(settingsTable.selectedRow == 0 && settingsTable.numberOfRows > 1)
-  let initialName = rowName(0), nextName = rowName(1)
-  precondition(settingsDetail().components(separatedBy: "\n")[0].hasSuffix("." + initialName.replacingOccurrences(of: " ", with: "_")))
-  settingsSearch.stringValue = nextName.replacingOccurrences(of: " ", with: "_")
-  NSApp.sendAction(settingsSearch.action!, to: settingsSearch.target, from: settingsSearch)
-  precondition(settingsTable.selectedRow == 0 && rowName(0) != initialName)
-  precondition(settingsDetail().components(separatedBy: "\n")[0].hasSuffix("." + rowName(0).replacingOccurrences(of: " ", with: "_")), "The detail pane must follow the highlighted setting after filtering")
-  settingsUI.close()
-  // Settings must not keep a stale snapshot: edits made elsewhere while the window was closed
-  // or open (without a draft) must not make the next Save & Reload fail.
-  func saveSettings(_ window: SettingsWindow, marker: String) -> String {
-    let views = descendants(window.window!.contentView!)
-    views.compactMap { $0 as? NSScrollView }.compactMap { $0.documentView as? NSTextView }.first { $0.isEditable }!.string += "\n# " + marker + "\n"
-    views.compactMap { $0 as? NSButton }.first { $0.title == "Save & Reload" }!.performClick(nil)
-    return views.compactMap { ($0 as? NSTextField)?.stringValue }.first { $0.hasPrefix("Saved") || $0.contains("changed outside") } ?? ""
-  }
   func editExternally(_ theme: String) throws {
     let other = try ConfigurationDocument(url: file)
     try other.setValue(table: "terminal", key: "theme", toml: "'" + theme + "'")
     try other.save()
   }
-  owner.showSettings()
-  let closedFirst = owner.settingsWindow!
-  closedFirst.close()
-  try editExternally("Catppuccin Latte")
-  owner.showSettings()
-  precondition(owner.settingsWindow !== closedFirst, "A hidden Settings window must be rebuilt")
-  var result = saveSettings(owner.settingsWindow!, marker: "closed")
-  precondition(result.hasPrefix("Saved"), "Saving after an edit made while Settings was closed failed: " + result)
-  try editExternally("Catppuccin Frappe")
-  owner.reloadConfiguration(nil)
-  result = saveSettings(owner.settingsWindow!, marker: "open")
-  precondition(result.hasPrefix("Saved"), "Saving after a reload while Settings was open failed: " + result)
-  let savedText = try String(contentsOf: file, encoding: .utf8)
-  precondition(savedText.contains("Catppuccin Frappe") && savedText.contains("# open"))
-  owner.settingsWindow!.close()
+  // Form edits are written to the file at once and applied; the window never holds a stale snapshot.
+  try MainActor.assumeIsolated {
+    let settingsUI = try SettingsWindow(appOwner: owner); show(settingsUI, snapshot: "settings")
+    let headerSetting = SettingsSchema.descriptor(table: "interface", key: "header")!
+    precondition(settingsUI.store.state(headerSetting).value == "sidebar", "The header shows its real default")
+    settingsUI.store.set(headerSetting, to: "top")
+    precondition(AppConfiguration.load().interface["header"] == "top" && owner.runtime?.settings.interface["header"] == "top")
+    settingsUI.store.reset(headerSetting)
+    precondition(AppConfiguration.load().interface["header"] == nil)
+    settingsUI.store.showTOML()
+    let onDisk = try String(contentsOf: file, encoding: .utf8)
+    precondition(settingsUI.store.tomlText == onDisk)
+    settingsUI.close()
+    let cursorSetting = SettingsSchema.descriptor(table: "terminal", key: "cursor_style")!
+    owner.showSettings()
+    let closedFirst = owner.settingsWindow!
+    closedFirst.close()
+    try editExternally("Catppuccin Latte")
+    owner.showSettings()
+    precondition(owner.settingsWindow !== closedFirst, "A hidden Settings window must be rebuilt")
+    owner.settingsWindow!.store.set(cursorSetting, to: "bar")
+    var savedText = try String(contentsOf: file, encoding: .utf8)
+    precondition(savedText.contains("Catppuccin Latte") && savedText.contains("cursor_style"), "Editing after an external change failed")
+    try editExternally("Catppuccin Frappe")
+    owner.reloadConfiguration(nil)
+    owner.settingsWindow!.store.set(cursorSetting, to: "underline")
+    savedText = try String(contentsOf: file, encoding: .utf8)
+    precondition(savedText.contains("Catppuccin Frappe") && savedText.contains("underline"))
+    owner.settingsWindow!.close()
+  }
   try editExternally("light:Rose Pine Dawn,dark:Rose Pine")
   owner.reloadConfiguration(nil)
   let picker = try ThemePickerWindow(owner: owner); show(picker, snapshot: "themes")

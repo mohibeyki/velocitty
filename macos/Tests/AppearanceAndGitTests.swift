@@ -15,15 +15,6 @@ final class AppearanceAndGitTests: XCTestCase {
     XCTAssertFalse(NamespaceAppearance.validate("112233", for: "running_color"))
   }
 
-  func testSettingsCatalogGroupsAndDescribes() {
-    XCTAssertEqual(SettingsCatalog.category(table: "interface", key: "theme"), "Workspace")
-    XCTAssertEqual(SettingsCatalog.category(table: "terminal", key: "font_size"), "Font")
-    XCTAssertEqual(SettingsCatalog.category(table: "terminal", key: "cursor_style"), "Colors & Appearance")
-    XCTAssertEqual(SettingsCatalog.category(table: "terminal", key: "unknown_setting"), "Advanced")
-    XCTAssertTrue(SettingsCatalog.categories.contains(SettingsCatalog.category(table: "terminal", key: "keybind")))
-    XCTAssertEqual(SettingsCatalog.summary(table: "terminal", key: "font_size"), "Terminal font size in points.")
-  }
-
   func testGitBranchReader() throws {
     let root = try makeTemporaryDirectory().resolvingSymlinksInPath().path
     // Isolate from the developer's global/system git config (signing, hooks, templates), and allow for a slow first git launch.

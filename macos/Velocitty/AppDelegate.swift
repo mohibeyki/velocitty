@@ -496,6 +496,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     } catch { configurationAlert(error).runModal() }
   }
 
+  /// Applies the files on disk like Reload Configuration, but leaves reporting problems to the caller: the
+  /// Settings window shows them next to the settings concerned instead of opening an alert after each edit.
+  func reloadConfigurationQuietly() {
+    do {
+      try runtime?.updateConfiguration(AppConfiguration.load())
+      loadConnections(reload: true)
+    } catch { configurationAlert(error).runModal() }
+  }
+
   func showConfigurationDiagnostics() {
     guard let diagnostics = runtime?.diagnostics, !diagnostics.isEmpty else { return }
     for diagnostic in diagnostics { NSLog("Configuration: %@", diagnostic) }

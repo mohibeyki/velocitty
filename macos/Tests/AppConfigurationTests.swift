@@ -60,8 +60,8 @@ final class AppConfigurationTests: XCTestCase {
     XCTAssertEqual(HeaderLayout(interface: invalid.interface), HeaderLayout(interface: [:]))
     XCTAssertEqual(HeaderLayout(interface: [:]).placement, .sidebar)
     XCTAssertFalse(HeaderLayout(interface: [:]).autoHide)
-    XCTAssertFalse(SettingsCatalog.summary(table: "interface", key: "header").hasPrefix("Workspace appearance"))
-    XCTAssertFalse(SettingsCatalog.summary(table: "interface", key: "header_auto_hide").hasPrefix("Workspace appearance"))
+    XCTAssertFalse(SettingsSchema.descriptor(table: "interface", key: "header")!.summary.isEmpty)
+    XCTAssertFalse(SettingsSchema.descriptor(table: "interface", key: "header_auto_hide")!.summary.isEmpty)
   }
 
   func testHeaderLayoutPlansToolbarTitlebarAndInsets() {
