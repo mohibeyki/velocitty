@@ -32,14 +32,13 @@ public struct HeaderLayout: Equatable, Sendable {
     autoHide && (placement == .top || sidebarCompact)
   }
 
-  /// Space reserved above the terminal content for the title row, in the terminal's background color. With the
-  /// sidebar open the row sits beside the window buttons; with it compact the row spans the window.
+  /// Height of the tab bar that heads the terminal column, and with the sidebar compact shares the window buttons' row.
   public func contentInset(sidebarCompact: Bool) -> Double {
     placement == .sidebar && !hidesAtRest(sidebarCompact: sidebarCompact) ? Self.stripHeight : 0
   }
 
-  /// Whether the title row covers the whole window width (window buttons, toggle and title in one row)
-  /// rather than only the terminal column.
+  /// Whether the header row is one row across the window (window buttons, toggle, search and tabs)
+  /// rather than the tab bar heading only the terminal column.
   public func rowSpansWindow(sidebarCompact: Bool) -> Bool { placement == .sidebar && sidebarCompact }
 
   /// Space reserved above the sidebar list for the window buttons and header controls.

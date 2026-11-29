@@ -349,8 +349,8 @@ private func verifyHeaderModes(_ window: TerminalWindowController, run: Persiste
   drain()
 }
 
-/// The sidebar header's row: with the sidebar open the controls sit in the sidebar and the title row heads
-/// the terminal column; compact, one row holds the window buttons, toggle and title above the terminal.
+/// The sidebar header's row: the tab bar is always shown, with one tab or several. Open, it heads the terminal
+/// column level with the window buttons; compact, it continues the row of window buttons, toggle and search.
 private func verifyHeaderRow(_ window: TerminalWindowController, apply: (String, Bool) throws -> Void) throws {
   let nswindow = window.window!, view = window.workspaceView
   try apply("sidebar", false)
@@ -360,42 +360,50 @@ private func verifyHeaderRow(_ window: TerminalWindowController, apply: (String,
   func snapshot(_ name: String) {
     guard let frame = nswindow.contentView?.superview, let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { return }
     frame.cacheDisplay(in: frame.bounds, to: rep)
-    let dir = URL(fileURLWithPath: "/private/tmp/claude-501/-Users-mohi-workspace-velocitty/4ff03a61-d09e-4bbe-9a8e-c6b15808bd90/scratchpad/header-shots")
+    let dir = URL(fileURLWithPath: "/private/tmp/claude-501/-Users-mohi-workspace-velocitty/4ff03a61-d09e-4bbe-9a8e-c6b15808bd90/scratchpad/header-shots2")
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(name + ".png"))
   }
   func check(_ label: String, compact: Bool) {
     let zoom = nswindow.standardWindowButton(.zoomButton)!
     let zoomFrame = view.convert(zoom.frame, from: zoom.superview!)
-    let controls = view.headerControls.frame, row = view.headerRow
-    precondition(!row.isHidden && !view.headerControls.isHidden, "\(label): row visible")
+    let controls = view.headerControls.frame, bar = view.tabMaterial.frame, tabs = view.tabScroll.frame
+    precondition(!view.tabMaterial.isHidden && !view.tabScroll.isHidden && !view.addTab.isHidden && !view.headerControls.isHidden,
+      "\(label): tab bar visible")
     precondition(controls.minX >= zoomFrame.maxX + 4 && controls.minX <= zoomFrame.maxX + 16, "\(label): toggle right after the window buttons")
-    precondition(abs(controls.midY - zoomFrame.midY) <= 2, "\(label): toggle centred with the window buttons")
-    precondition(abs(row.frame.maxY - view.bounds.maxY) < 0.5 && row.frame.height == HeaderLayout.stripHeight, "\(label): row height")
-    precondition(abs(row.frame.midY - zoomFrame.midY) <= 2, "\(label): row centred with the window buttons")
-    let label_ = row.titleFrame, titleMidY = row.convert(label_, to: view).midY
-    precondition(abs(titleMidY - zoomFrame.midY) <= 2, "\(label): title centred with the window buttons (title \(titleMidY) zoom \(zoomFrame) row \(row.frame))")
-    precondition(!row.titleText.isEmpty, "\(label): title text")
-    precondition(view.chromeHeight >= HeaderLayout.stripHeight, "\(label): terminal starts below the row")
+    precondition(abs(bar.maxY - view.bounds.maxY) < 0.5 && bar.height == HeaderLayout.stripHeight, "\(label): tab bar at the window top")
+    precondition(abs(controls.midY - bar.midY) <= 2, "\(label): toggle and search centred on the tab bar")
+    precondition(abs(zoomFrame.midY - bar.midY) <= 2, "\(label): window buttons centred on the tab bar")
+    precondition(abs(tabs.midY - bar.midY) <= 1 && tabs.height <= bar.height, "\(label): tabs fill the bar's height")
+    precondition(view.chromeHeight == bar.height, "\(label): chrome is just the tab bar")
     let panes = view.panes.convert(view.panes.bounds, to: view)
-    precondition(panes.maxY <= row.frame.minY + 0.5, "\(label): terminal content below the row")
+    precondition(panes.maxY <= bar.minY + 0.5, "\(label): terminal content below the tab bar")
+    precondition(view.addTab.frame.maxX <= view.bounds.maxX && tabs.maxX <= view.addTab.frame.minX, "\(label): + closes the row")
     if compact {
-      precondition(row.frame.minX == 0 && row.frame.width == view.bounds.width, "\(label): row spans the window")
-      let titleInView = row.convert(label_, to: view)
-      precondition(titleInView.minX >= controls.maxX, "\(label): title right of the toggle")
+      precondition(bar.minX == 0 && bar.width == view.bounds.width, "\(label): row spans the window")
+      precondition(tabs.minX >= controls.maxX, "\(label): tabs right of the controls")
     } else {
-      precondition(row.frame.minX >= view.sidebarInset - 1, "\(label): title row heads the terminal column")
-      precondition(controls.maxX <= row.frame.minX + 1, "\(label): sidebar controls stay in the sidebar")
+      precondition(bar.minX >= view.sidebarInset - 1, "\(label): tab bar heads the terminal column")
+      precondition(controls.maxX <= tabs.minX + 1, "\(label): sidebar controls stay in the sidebar")
     }
   }
-  check("sidebar open", compact: false)
-  snapshot("open")
-  view.toggleNamespaceSidebar()
-  waitUntil("The sidebar did not compact", timeout: 5) { view.isSidebarCompact && view.sidebarInset < 70 }
-  settle()
-  check("sidebar compact", compact: true)
-  snapshot("closed")
-  view.toggleNamespaceSidebar()
-  waitUntil("The sidebar did not expand", timeout: 5) { !view.isSidebarCompact && view.sidebarInset > 100 }
-  settle()
+  func checkBoth(_ tabCount: Int) {
+    precondition(window.tabs.count == tabCount, "tab count \(tabCount)")
+    check("sidebar open, \(tabCount) tab(s)", compact: false)
+    snapshot("open-\(tabCount)")
+    view.toggleNamespaceSidebar()
+    waitUntil("The sidebar did not compact", timeout: 5) { view.isSidebarCompact && view.sidebarInset < 70 }
+    settle()
+    check("sidebar compact, \(tabCount) tab(s)", compact: true)
+    snapshot("compact-\(tabCount)")
+    view.toggleNamespaceSidebar()
+    waitUntil("The sidebar did not expand", timeout: 5) { !view.isSidebarCompact && view.sidebarInset > 100 }
+    settle()
+  }
+  let existing = window.tabs.count
+  checkBoth(existing)
+  window.newTab(); waitForMux(window.owner!, window); settle()
+  checkBoth(existing + 1)
+  window.closeTab(window.tabs.last!.selected, confirm: false); waitForMux(window.owner!, window); settle()
+  precondition(window.tabs.count == existing, "extra tab closed")
 }

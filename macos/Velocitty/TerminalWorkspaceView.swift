@@ -34,17 +34,14 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
   private let undoBanner = CloseUndoBanner()
   private let toggleSidebar = NSButton()
   private var sidebarCompact = false
-  let headerRow = HeaderRow()
   lazy var headerControls = HeaderControls(toggle: self, toggleAction: #selector(toggleNamespaceSidebar), searchAction: #selector(searchFromHeader))
   private let headerHotZone = HeaderHotZone()
   var isSidebarCompact: Bool { sidebarCompact }
   /// Header settings for this window, or nil when it has no header.
   private var header: HeaderLayout? { controller?.activeHeader }
-  /// Terminal-colored band above the content that keeps window buttons off the terminal text.
-  private var headerContentInset: CGFloat { CGFloat(header?.contentInset(sidebarCompact: sidebarCompact) ?? 0) }
   private var headerSidebarInset: CGFloat { CGFloat(header?.sidebarInset(sidebarCompact: sidebarCompact) ?? 0) }
-  /// Height of the content's own chrome above the terminal: header band and tab bar.
-  var chromeHeight: CGFloat { tabHeight + headerContentInset }
+  /// Height of the content's own chrome above the terminal: the tab bar, which doubles as the header row.
+  var chromeHeight: CGFloat { tabHeight }
   private var sidebarAnimation: Timer?
   private var animatedSidebarWidth: CGFloat?
   private var configuredWidth: CGFloat = 0
@@ -72,17 +69,28 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
 
   var showsTabBar: Bool {
     guard muxEnabled else { return false }
+    // The sidebar header is the tab bar's row: it is always there while the header is.
+    if header?.placement == .sidebar { return controller?.headerHidden != true }
     switch controller?.native.tabBarVisibility ?? "auto" {
     case "never": return false
     case "always": return true
     default: return (controller?.tabs.count ?? 0) > 1
     }
   }
-  var tabHeight: CGFloat { showsTabBar ? 34 : 0 }
+  /// The header row, whether or not the tab bar fills it: window buttons, toggle and search live in it.
+  private var showsHeaderRow: Bool { header?.placement == .sidebar && controller?.headerHidden != true }
+  /// The tab bar's height; in the sidebar header it is the header strip, level with the window buttons.
+  var tabHeight: CGFloat {
+    if let header, header.placement == .sidebar { return CGFloat(header.contentInset(sidebarCompact: sidebarCompact)) }
+    return showsTabBar ? 34 : 0
+  }
+  private var tabScrollHeight: CGFloat { header?.placement == .sidebar ? tabHeight : 30 }
+  /// Where the sidebar header's tabs start in this view, right of the window buttons and controls.
+  private var headerTabsLeading: CGFloat = 0
   let namespaceScroll = NSScrollView()
   let namespaceList = NSOutlineView()
-  private let tabMaterial = NSVisualEffectView()
-  let tabScroll = NSScrollView()
+  let tabMaterial = HeaderDragMaterial()
+  let tabScroll = HeaderDragScrollView()
   let tabButtons = NSStackView()
   private weak var scrolledTab: TerminalTab?
   let addTab = NSButton(title: "+", target: nil, action: nil)
@@ -113,6 +121,8 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
     content.addSubview(panes)
     tabScroll.documentView = tabButtons
     tabScroll.drawsBackground = false
+    // Under a full-size titlebar the scroll view would otherwise inset its tabs below the window buttons.
+    tabScroll.automaticallyAdjustsContentInsets = false
     tabScroll.hasHorizontalScroller = true
     tabScroll.autohidesScrollers = true
     tabButtons.orientation = .horizontal
@@ -120,9 +130,6 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
     tabMaterial.material = .titlebar
     tabMaterial.blendingMode = .behindWindow
     tabMaterial.state = .followsWindowActiveState
-    content.addSubview(tabMaterial)
-    content.addSubview(tabScroll)
-    content.addSubview(addTab)
     addTab.target = self
     addTab.action = #selector(createTab)
     addTab.toolTip = "New Tab"
@@ -159,7 +166,9 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
     }
     content.addSubview(undoBanner)
     namespaceScroll.automaticallyAdjustsContentInsets = false
-    addSubview(headerRow)
+    addSubview(tabMaterial)
+    addSubview(tabScroll)
+    addSubview(addTab)
     addSubview(headerControls)
     addSubview(headerHotZone)
     headerHotZone.onEnter = { [weak self] in self?.controller?.headerPointerReachedTop() }
@@ -326,8 +335,8 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
   override func layout() {
     super.layout()
     layoutSidebar()
-    layoutChrome()
     layoutHeader()
+    layoutChrome()
     guard let controller else { return }
     layoutPanes(controller)
     needsDisplay = true
@@ -335,9 +344,15 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
 
   /// Shows or hides the sidebar for the mux setting and positions its divider.
   private func layoutSidebar() {
-    for view in [tabMaterial, tabScroll, addTab, toggleSidebar] { view.isHidden = !showsTabBar }
+    tabMaterial.isHidden = !showsTabBar && !showsHeaderRow
+    for view in [tabScroll, addTab] { view.isHidden = !showsTabBar }
     // The sidebar header has its own toggle.
-    if header?.placement == .sidebar { toggleSidebar.isHidden = true }
+    toggleSidebar.isHidden = !showsTabBar || header?.placement == .sidebar
+    let drags = header?.placement == .sidebar
+    tabMaterial.dragsWindow = drags
+    tabScroll.dragsWindow = drags
+    // A scroller would eat into the header-height strip; overflowing tabs still scroll with the wheel.
+    tabScroll.hasHorizontalScroller = !drags
     let hideSidebar = !muxEnabled
     if sidebar.isHidden != hideSidebar {
       sidebar.isHidden = hideSidebar
@@ -364,11 +379,11 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
 
   /// Positions the sidebar-header controls right of the window buttons, and the hot zone along the top edge.
   private func layoutHeader() {
-    let showsControls = header?.placement == .sidebar && controller?.headerHidden != true
+    let showsControls = showsHeaderRow
     headerControls.isHidden = !showsControls
     headerHotZone.isHidden = header?.autoHide != true
     headerHotZone.frame = NSRect(x: 0, y: bounds.height - 6, width: bounds.width, height: 6)
-    headerRow.isHidden = !showsControls
+    headerTabsLeading = content.frame.minX + 4
     guard showsControls else { return }
     var leading: CGFloat = 10
     var centerY = bounds.height - HeaderLayout.stripHeight / 2
@@ -379,39 +394,37 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
       leading = frame.maxX + 10
       centerY = frame.midY
     }
-    let spans = header?.rowSpansWindow(sidebarCompact: sidebarCompact) == true
     let trailing = sidebarCompact ? leading + 60 : max(leading + 60, sidebar.frame.maxX - 8)
     headerControls.frame = NSRect(x: leading, y: (centerY - 12).rounded(), width: trailing - leading, height: 24)
-    let rowX = spans ? 0 : content.frame.minX
-    headerRow.frame = NSRect(x: rowX, y: bounds.height - HeaderLayout.stripHeight, width: bounds.width - rowX, height: HeaderLayout.stripHeight)
-    headerRow.titleCenterY = centerY - headerRow.frame.minY
-    headerRow.titleLeading = spans ? trailing + 4 - rowX : 12
-    if let native = controller?.native { headerRow.fill = native.background.withAlphaComponent(native.backgroundOpacity) }
-    if let tab = controller?.activeTab {
-      let agent = agent(for: tab.selected)
-      let image = agent.flatMap { AgentIconCatalog.image(for: $0.name) } ?? NSImage(systemSymbolName: "terminal", accessibilityDescription: nil)
-      headerRow.show(title: title(for: tab), icon: image)
-    }
+    // Compact, the tabs share the controls' row; open, they head the terminal column.
+    if header?.rowSpansWindow(sidebarCompact: sidebarCompact) == true { headerTabsLeading = trailing + 4 }
   }
 
   @objc private func searchFromHeader() { controller?.showWorkspaceSearch() }
 
-  /// Frames the tab bar, the pane container and the undo banner.
+  /// Frames the tab bar, the pane container and the undo banner. The tab bar lives in this view's coordinates
+  /// so that, with the sidebar compact, it can share the window buttons' row.
   private func layoutChrome() {
     let width = content.bounds.width
     let height = content.bounds.height
-    let inset = headerContentInset
-    tabMaterial.frame = NSRect(x: 0, y: height - inset - tabHeight, width: width, height: tabHeight)
-    toggleSidebar.frame = NSRect(x: 4, y: height - inset - 29, width: 26, height: 24)
-    tabScroll.frame = NSRect(x: 34, y: height - inset - 32, width: max(0, width - 72), height: 30)
+    let contentX = content.frame.minX
+    let sidebarHeader = header?.placement == .sidebar
+    let barX = sidebarHeader && header?.rowSpansWindow(sidebarCompact: sidebarCompact) == true ? 0 : contentX
+    let barTop = bounds.height
+    tabMaterial.frame = NSRect(x: barX, y: barTop - tabHeight, width: bounds.width - barX, height: tabHeight)
+    toggleSidebar.frame = NSRect(x: 4, y: height - 29, width: 26, height: 24)
+    let scrollX = sidebarHeader ? headerTabsLeading : contentX + 34
+    let addX = bounds.width - 34
+    tabScroll.frame = NSRect(x: scrollX, y: barTop - (tabHeight + tabScrollHeight) / 2,
+      width: max(0, addX - scrollX), height: tabScrollHeight)
     let tabWidth = max(160, min(260, tabScroll.bounds.width / CGFloat(max(1, tabButtons.arrangedSubviews.count))))
     for item in tabButtons.arrangedSubviews {
       item.constraints.first { $0.identifier == "tabWidth" }?.constant = tabWidth
     }
-    tabButtons.setFrameSize(NSSize(width: tabWidth * CGFloat(tabButtons.arrangedSubviews.count), height: 30))
-    addTab.frame = NSRect(x: width - 34, y: height - inset - 28, width: 30, height: 26)
+    tabButtons.setFrameSize(NSSize(width: tabWidth * CGFloat(tabButtons.arrangedSubviews.count), height: tabScrollHeight))
+    addTab.frame = NSRect(x: addX, y: barTop - tabHeight / 2 - 13, width: 30, height: 26)
     namespaceScroll.frame = NSRect(x: 0, y: 0, width: sidebar.bounds.width, height: max(0, sidebar.bounds.height - headerSidebarInset))
-    panes.frame = NSRect(x: 0, y: 0, width: width, height: max(0, height - inset - tabHeight))
+    panes.frame = NSRect(x: 0, y: 0, width: width, height: max(0, height - tabHeight))
     let bannerWidth = min(460, max(280, width - 24))
     undoBanner.frame = NSRect(x: (width - bannerWidth) / 2, y: 12, width: bannerWidth, height: 38)
   }
@@ -537,7 +550,7 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
       contentWidth += item.frame.width
       tabButtons.addArrangedSubview(item)
     }
-    tabButtons.frame = NSRect(origin: .zero, size: NSSize(width: contentWidth, height: 30))
+    tabButtons.frame = NSRect(origin: .zero, size: NSSize(width: contentWidth, height: tabScrollHeight))
     if scrolledTab !== controller.activeTab, let index = controller.tabs.firstIndex(where: { $0 === controller.activeTab }), tabButtons.arrangedSubviews.indices.contains(index) {
       scrolledTab = controller.activeTab
       DispatchQueue.main.async { [weak self, weak controller] in

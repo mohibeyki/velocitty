@@ -147,62 +147,31 @@ final class HeaderControls: NSView {
   }
 }
 
-/// The title row at the window's top edge: the active tab's icon and title on the terminal's background.
-/// It spans the terminal column with the sidebar open and the whole window with it compact. Dragging it moves
-/// the window and a double-click follows the system title-bar setting.
-final class HeaderRow: NSView {
-  private let icon = NSImageView()
-  private let label = NSTextField(labelWithString: "")
-  /// Where the icon starts, in this view's coordinates.
-  var titleLeading: CGFloat = 12 { didSet { needsLayout = true } }
-  /// The vertical centre of the icon and title, matching the window buttons.
-  var titleCenterY: CGFloat = 14 { didSet { needsLayout = true } }
-  var fill: NSColor = .clear { didSet { layer?.backgroundColor = fill.cgColor } }
-
-  override init(frame: NSRect) {
-    super.init(frame: frame)
-    wantsLayer = true
-    icon.imageScaling = .scaleProportionallyUpOrDown
-    icon.contentTintColor = .labelColor
-    label.font = .systemFont(ofSize: 12, weight: .medium)
-    label.textColor = .labelColor
-    label.lineBreakMode = .byTruncatingTail
-    addSubview(icon)
-    addSubview(label)
+/// Dragging an empty part of the header row moves the window; a double-click follows the system title-bar setting.
+private func dragWindowOrZoom(_ window: NSWindow?, with event: NSEvent) {
+  guard event.clickCount == 2 else { window?.performDrag(with: event); return }
+  switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") ?? "Maximize" {
+  case "Minimize": window?.performMiniaturize(nil)
+  case "None": break
+  default: window?.performZoom(nil)
   }
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
 
-  var titleFrame: NSRect { label.frame }
-  var titleText: String { label.stringValue }
-
-  func show(title: String, icon image: NSImage?) {
-    label.stringValue = title
-    label.setAccessibilityLabel(title)
-    icon.image = image
-    icon.isHidden = image == nil
-    needsLayout = true
-  }
-
-  override func layout() {
-    super.layout()
-    let iconSize: CGFloat = 14
-    var x = titleLeading
-    if !icon.isHidden {
-      icon.frame = NSRect(x: x, y: (titleCenterY - iconSize / 2).rounded(), width: iconSize, height: iconSize)
-      x += iconSize + 6
-    }
-    let height = label.intrinsicContentSize.height
-    label.frame = NSRect(x: x, y: (titleCenterY - height / 2).rounded(), width: max(0, bounds.width - x - 12), height: height)
-  }
-
+/// The tab bar's backdrop. In the sidebar header it is the header row, so it drags the window.
+final class HeaderDragMaterial: NSVisualEffectView {
+  var dragsWindow = false
   override var mouseDownCanMoveWindow: Bool { false }
   override func mouseDown(with event: NSEvent) {
-    guard event.clickCount == 2 else { window?.performDrag(with: event); return }
-    switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") ?? "Maximize" {
-    case "Minimize": window?.performMiniaturize(nil)
-    case "None": break
-    default: window?.performZoom(nil)
-    }
+    if dragsWindow { dragWindowOrZoom(window, with: event) } else { super.mouseDown(with: event) }
+  }
+}
+
+/// The tab strip. Clicks on tabs never reach it; clicks on its empty part drag the window in the sidebar header.
+final class HeaderDragScrollView: NSScrollView {
+  var dragsWindow = false
+  override var mouseDownCanMoveWindow: Bool { false }
+  override func mouseDown(with event: NSEvent) {
+    if dragsWindow { dragWindowOrZoom(window, with: event) } else { super.mouseDown(with: event) }
   }
 }
 
