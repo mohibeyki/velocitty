@@ -7,6 +7,7 @@ public enum NamespaceAppearance {
     "theme": "dark",
     "agent_notifications": "true",
     "restore_session": "true",
+    "header": "sidebar", "header_auto_hide": "false",
     "chrome_background_color": "#131313", "chrome_foreground_color": "#DEDEDE",
     "chrome_selected_color": "#303030", "chrome_border_color": "#484848",
     "sidebar_width": "220", "agent_icon_size": "22", "agent_border_width": "1",
@@ -27,7 +28,10 @@ public enum NamespaceAppearance {
 
   public static func validate(_ value: String, for key: String) -> Bool {
     guard defaults[key] != nil else { return false }
-    if key == "agent_notifications" || key == "restore_session" { return ["true", "false"].contains(value) }
+    if key == "agent_notifications" || key == "restore_session" || key == "header_auto_hide" {
+      return ["true", "false"].contains(value)
+    }
+    if key == "header" { return HeaderLayout.Placement(rawValue: value) != nil }
     if key == "theme" { return ["dark", "light", "auto"].contains(value) }
     if key.hasSuffix("_color") {
       return value.hasPrefix("#") && rgb(value) != nil

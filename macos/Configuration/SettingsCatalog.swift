@@ -18,6 +18,8 @@ public enum SettingsCatalog {
   public static func summary(table: String, key: String) -> String {
     if key == "agent_notifications" { return "Notify when an agent needs input or finishes. Notifications focus its terminal when clicked." }
     if key == "restore_session" { return "Save each terminal's recent output and recreate lost herdr terminals after a reboot. Running processes are not restored." }
+    if key == "header" { return "Where the sidebar toggle and workspace search live: \"top\" keeps the toolbar above the window, \"sidebar\" merges them into the sidebar and the window's top edge." }
+    if key == "header_auto_hide" { return "Hide the header until the pointer reaches the top edge of the window. In sidebar mode this applies while the sidebar is compact." }
     if table == "interface" { return "Workspace appearance. Terminal colors are configured separately." }
     switch key {
     case "font_family": return "Typeface for terminal text. Font fallback remains available in Advanced."

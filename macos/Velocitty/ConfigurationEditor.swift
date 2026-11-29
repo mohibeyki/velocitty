@@ -260,6 +260,8 @@ final class SettingsWindow: NSWindowController, NSTableViewDataSource, NSTableVi
     default: break
     }
     if setting.table == "interface", setting.key == "theme" { suggestions = ["auto", "light", "dark"] }
+    if setting.table == "interface", setting.key == "header" { suggestions = ["sidebar", "top"] }
+    if setting.table == "interface", ["header_auto_hide", "restore_session", "agent_notifications"].contains(setting.key) { suggestions = ["true", "false"] }
     if value.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("[") { suggestions = [] }
     choices.addItems(withObjectValues: suggestions)
     choices.stringValue = normalized

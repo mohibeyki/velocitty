@@ -37,6 +37,62 @@ final class AppConfigurationTests: XCTestCase {
     XCTAssertEqual(config.options.map(\.key), ["font-size"])
   }
 
+  func testHeaderSettingsParseValidateAndFallBack() throws {
+    XCTAssertEqual(NamespaceAppearance.defaults["header"], "sidebar")
+    XCTAssertEqual(NamespaceAppearance.defaults["header_auto_hide"], "false")
+    XCTAssertTrue(NamespaceAppearance.validate("top", for: "header"))
+    XCTAssertFalse(NamespaceAppearance.validate("bottom", for: "header"))
+    XCTAssertFalse(NamespaceAppearance.validate("yes", for: "header_auto_hide"))
+    let config = try parse("""
+      [interface]
+      header = "top"
+      header-auto-hide = true
+      """)
+    XCTAssertEqual(HeaderLayout(interface: config.interface), HeaderLayout(interface: ["header": "top", "header_auto_hide": "true"]))
+    let invalid = try parse("""
+      [interface]
+      header = "floating"
+      header_auto_hide = "sometimes"
+      """)
+    XCTAssertNil(invalid.interface["header"])
+    XCTAssertNil(invalid.interface["header_auto_hide"])
+    XCTAssertEqual(invalid.diagnostics.count, 2)
+    XCTAssertEqual(HeaderLayout(interface: invalid.interface), HeaderLayout(interface: [:]))
+    XCTAssertEqual(HeaderLayout(interface: [:]).placement, .sidebar)
+    XCTAssertFalse(HeaderLayout(interface: [:]).autoHide)
+    XCTAssertFalse(SettingsCatalog.summary(table: "interface", key: "header").hasPrefix("Workspace appearance"))
+    XCTAssertFalse(SettingsCatalog.summary(table: "interface", key: "header_auto_hide").hasPrefix("Workspace appearance"))
+  }
+
+  func testHeaderLayoutPlansToolbarTitlebarAndInsets() {
+    let top = HeaderLayout(interface: ["header": "top"])
+    XCTAssertTrue(top.usesToolbar)
+    XCTAssertFalse(top.extendsIntoTitlebar)
+    XCTAssertFalse(top.hidesAtRest(sidebarCompact: true))
+    XCTAssertEqual(top.contentInset(sidebarCompact: true), 0)
+    XCTAssertEqual(top.sidebarInset(sidebarCompact: false), 0)
+
+    let hiddenTop = HeaderLayout(interface: ["header": "top", "header_auto_hide": "true"])
+    XCTAssertTrue(hiddenTop.usesToolbar)
+    XCTAssertTrue(hiddenTop.extendsIntoTitlebar)
+    XCTAssertTrue(hiddenTop.hidesAtRest(sidebarCompact: false))
+
+    let sidebar = HeaderLayout(interface: [:])
+    XCTAssertFalse(sidebar.usesToolbar)
+    XCTAssertTrue(sidebar.extendsIntoTitlebar)
+    XCTAssertEqual(sidebar.sidebarInset(sidebarCompact: false), HeaderLayout.stripHeight)
+    XCTAssertEqual(sidebar.contentInset(sidebarCompact: false), 0)
+    XCTAssertEqual(sidebar.contentInset(sidebarCompact: true), HeaderLayout.stripHeight)
+    XCTAssertEqual(sidebar.sidebarInset(sidebarCompact: true), HeaderLayout.stripHeight)
+
+    let hiddenSidebar = HeaderLayout(interface: ["header_auto_hide": "true"])
+    XCTAssertFalse(hiddenSidebar.hidesAtRest(sidebarCompact: false))
+    XCTAssertEqual(hiddenSidebar.sidebarInset(sidebarCompact: false), HeaderLayout.stripHeight)
+    XCTAssertTrue(hiddenSidebar.hidesAtRest(sidebarCompact: true))
+    XCTAssertEqual(hiddenSidebar.contentInset(sidebarCompact: true), 0)
+    XCTAssertEqual(hiddenSidebar.sidebarInset(sidebarCompact: true), 0)
+  }
+
   func testConfigurationTemplateRoundTrip() throws {
     let template = try ConfigurationTemplate.render { key in
       switch key {
