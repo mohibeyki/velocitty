@@ -17,6 +17,11 @@ run *args:
 release:
     zig build -Dconfiguration=Release
 
+# Build the release app and install it to /Applications.
+install: release
+    rm -rf /Applications/Velocitty.app
+    ditto zig-out/Velocitty.app /Applications/Velocitty.app
+
 # Run configuration and Core tests.
 test:
     zig build test

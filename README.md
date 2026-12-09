@@ -65,6 +65,8 @@ you enter the repository. Without the hook, use `direnv exec . just build`.
 `zig-out/Velocitty.app`; opening that bundle directly does not build anything.
 The engine is optimized by default; `just release` also enables Swift release
 optimizations. Use `zig build -Doptimize=Debug` to debug the engine.
+`just install` builds the release app and copies it to `/Applications/Velocitty.app`,
+replacing any earlier copy. Quit Velocitty first.
 
 You can still run the scheme in Xcode. Its build phase uses the same root build
 entry point for VeloKit. `macos/` contains the app; `VeloKit/` contains the private
