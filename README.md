@@ -117,6 +117,14 @@ while the sidebar is compact); it overlays the terminal rather than resizing it,
 stays open while the search field is focused. Standalone windows and windows without a
 titlebar have no header. Both settings reload live.
 
+Space rows in the sidebar show the space name, then its location and optionally the git
+branch. Under `[interface]`, `space_show_location = true` (the default) shows the
+location and `space_location` picks its form: `"project"` (the default) shows the name of
+the git repository containing the working directory, or the directory's own name when
+there is none, and `"path"` shows the abbreviated working directory. Home shows as `~`,
+and remote spaces always show the last path component. `space_show_branch = false`
+(the default) hides the git branch; set it to `true` to show it. All three reload live.
+
 Use **Velocitty → Connections** to add, edit, enable/disable, and remove local
 or SSH instances, retry a connection, or create a tab on it. Changes are saved to
 TOML, including the appropriate included file. Removing a connection keeps its

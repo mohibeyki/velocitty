@@ -226,6 +226,8 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
     else if let controller { refreshNamespaces(controller) }
   }
 
+  private var spaceRow: SpaceRowDisplay { SpaceRowDisplay(interface: controller?.session?.settings.interface ?? [:]) }
+
   private func branch(for namespace: TerminalNamespace) -> String? {
     let path = directory(for: namespace)
     if let client = namespace.selected.selected.herdrTerminal?.client, client.machine != nil {
@@ -699,9 +701,10 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
   func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
     if sidebarCompact { return 34 }
     guard let namespace = namespace(for: item) else { return 34 }
-    let hasBranch = branch(for: namespace) != nil
+    let display = spaceRow
+    let hasBranch = display.showsBranch && branch(for: namespace) != nil
     let hasAgents = namespace.tabs.flatMap(\.panes).contains { agent(for: $0) != nil }
-    return 46 + (hasBranch ? 16 : 0) + (hasAgents ? metric("agent_icon_size") + 8 : 0)
+    return 30 + (display.showsLocation ? 16 : 0) + (hasBranch ? 16 : 0) + (hasAgents ? metric("agent_icon_size") + 8 : 0)
   }
   func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
     guard let namespace = namespace(for: item) else { return nil }
@@ -726,7 +729,12 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
     ])
     if sidebarCompact { return cell }
     let cwd = directory(for: namespace)
-    let displayDirectory = Self.abbreviated(cwd, home: namespace.selected.selected.settings.home.path)
+    let home = namespace.selected.selected.settings.home.path
+    let display = spaceRow
+    let isLocal = namespace.selected.selected.herdrTerminal?.client.machine == nil
+    let displayDirectory = display.location == .path
+      ? Self.abbreviated(cwd, home: home)
+      : ProjectName.name(for: cwd, home: home, isLocal: isLocal)
     func detail(_ text: String, top: CGFloat, tooltip: String? = nil) {
       let label = NSTextField(labelWithString: text)
       label.font = .systemFont(ofSize: 11)
@@ -742,13 +750,16 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
       ])
     }
     var detailTop: CGFloat = 25
-    if let branch = branch(for: namespace) {
+    if display.showsBranch, let branch = branch(for: namespace) {
       detail(branch, top: detailTop)
       detailTop += 16
     }
     let host = namespace.selected.selected.herdrTerminal?.client
     let hostLabel = host.flatMap { $0.endpointID == "local" ? nil : $0.endpointLabel }
-    detail(hostLabel.map { $0 + ": " + displayDirectory } ?? displayDirectory, top: detailTop, tooltip: cwd)
+    if display.showsLocation {
+      detail(hostLabel.map { $0 + ": " + displayDirectory } ?? displayDirectory, top: detailTop, tooltip: cwd)
+      detailTop += 16
+    }
     guard !members.isEmpty else { return cell }
     let size = metric("agent_icon_size")
     let statusScroll = NSScrollView()
@@ -763,7 +774,7 @@ final class TerminalWorkspaceView: NSView, NSOutlineViewDataSource, NSOutlineVie
     NSLayoutConstraint.activate([
       statusScroll.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
       statusScroll.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
-      statusScroll.topAnchor.constraint(equalTo: cell.topAnchor, constant: detailTop + 21),
+      statusScroll.topAnchor.constraint(equalTo: cell.topAnchor, constant: detailTop + 5),
       statusScroll.heightAnchor.constraint(equalToConstant: size + 4),
     ])
     for (offset, pane) in members.enumerated() {
