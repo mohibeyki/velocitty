@@ -248,7 +248,8 @@ private func startHerdrWatchdog(_ executable: URL, sessions: [String], directory
   for descriptor in [STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO] {
     posix_spawn_file_actions_addopen(&actions, descriptor, "/dev/null", descriptor == STDIN_FILENO ? O_RDONLY : O_WRONLY, 0)
   }
-  let argv = ["/bin/sh", "-c", script].map { strdup($0) } + [nil]
+  let arguments: [String] = ["/bin/sh", "-c", script]
+  let argv: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) } + [nil]
   defer { argv.forEach { free($0) } }
   var pid: pid_t = 0
   let code = argv.withUnsafeBufferPointer { posix_spawn(&pid, "/bin/sh", &actions, &attributes, UnsafeMutablePointer(mutating: $0.baseAddress!), environ) }
