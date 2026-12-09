@@ -116,6 +116,9 @@ public enum SettingsSchema {
   private static let workspace: [SettingDescriptor] = [
     i("header", "Header position", "Where the sidebar toggle and workspace search live: the toolbar above the window, or the sidebar and the window's top edge.", .workspace, "Layout", .choice([SettingChoice("sidebar", "Sidebar"), SettingChoice("top", "Top toolbar")])),
     i("header_auto_hide", "Auto-hide header", "Hide the header until the pointer reaches the top edge of the window. In sidebar mode this applies while the sidebar is compact.", .workspace, "Layout", .toggle),
+    i("space_show_location", "Show location", "Show the working directory or project on each space row.", .workspace, "Space rows", .toggle),
+    i("space_location", "Location style", "Project shows the repository or directory name. Path shows the working directory.", .workspace, "Space rows", .choice([SettingChoice("project", "Project name"), SettingChoice("path", "Path")])),
+    i("space_show_branch", "Show git branch", "Show the git branch on each space row.", .workspace, "Space rows", .toggle),
     i("sidebar_width", "Sidebar width", "Width of the workspace sidebar.", .workspace, "Layout", .number(min: 160, max: 400, step: 10, unit: "pt")),
     i("chrome_background_color", "Background", "Workspace chrome background.", .workspace, "Chrome colors", .color),
     i("chrome_foreground_color", "Text", "Workspace chrome text.", .workspace, "Chrome colors", .color),

@@ -37,6 +37,42 @@ final class AppConfigurationTests: XCTestCase {
     XCTAssertEqual(config.options.map(\.key), ["font-size"])
   }
 
+  func testSpaceRowSettingsParseValidateAndFallBack() throws {
+    XCTAssertEqual(SpaceRowDisplay(interface: [:]), SpaceRowDisplay(interface: ["space_show_branch": "false", "space_show_location": "true", "space_location": "project"]))
+    XCTAssertFalse(SpaceRowDisplay(interface: [:]).showsBranch)
+    XCTAssertTrue(NamespaceAppearance.validate("path", for: "space_location"))
+    XCTAssertFalse(NamespaceAppearance.validate("name", for: "space_location"))
+    XCTAssertFalse(NamespaceAppearance.validate("yes", for: "space_show_branch"))
+    let config = try parse("""
+      [interface]
+      space-show-branch = true
+      space_location = "path"
+      space_show_location = "maybe"
+      """)
+    let display = SpaceRowDisplay(interface: config.interface)
+    XCTAssertTrue(display.showsBranch)
+    XCTAssertTrue(display.showsLocation)
+    XCTAssertEqual(display.location, .path)
+    XCTAssertEqual(config.diagnostics.count, 1)
+  }
+
+  func testProjectNameUsesRepositoryRootThenLastComponent() throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let nested = base.appendingPathComponent("project/macos/App")
+    let worktree = base.appendingPathComponent("tree/src")
+    let plain = base.appendingPathComponent("plain/dir")
+    for url in [nested, worktree, plain] { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+    try FileManager.default.createDirectory(at: base.appendingPathComponent("project/.git"), withIntermediateDirectories: true)
+    try Data("gitdir: elsewhere".utf8).write(to: base.appendingPathComponent("tree/.git"))
+    defer { try? FileManager.default.removeItem(at: base) }
+    let home = base.appendingPathComponent("home").path
+    XCTAssertEqual(ProjectName.name(for: nested.path, home: home, isLocal: true), "project")
+    XCTAssertEqual(ProjectName.name(for: worktree.path, home: home, isLocal: true), "tree")
+    XCTAssertEqual(ProjectName.name(for: plain.path, home: home, isLocal: true), "dir")
+    XCTAssertEqual(ProjectName.name(for: nested.path, home: home, isLocal: false), "App")
+    XCTAssertEqual(ProjectName.name(for: home, home: home, isLocal: true), "~")
+  }
+
   func testHeaderSettingsParseValidateAndFallBack() throws {
     XCTAssertEqual(NamespaceAppearance.defaults["header"], "sidebar")
     XCTAssertEqual(NamespaceAppearance.defaults["header_auto_hide"], "false")
